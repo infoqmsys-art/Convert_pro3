@@ -39,6 +39,7 @@ ENABLE_MONITORING_WEB = False  # False: Convert Pro3에서 Flask 웹 미기동 (
 
 from core.config_manager import ConfigManager
 from core.config_path import resolve_config_path
+from core.config_watcher import ConfigWatcher
 from core.management_manager import ManagementManager
 from core.tree_manager import TreeManager
 from core.file_processor import FileProcessor
@@ -260,6 +261,9 @@ class ConvertPro3App:
         self.root.update_idletasks()  # 창 크기 계산을 위해 업데이트
         # UI가 완전히 로드된 후 실제 필요한 너비 사용
         self.root.after(100, lambda: self._adjust_window_size())  # 약간의 지연 후 크기 조정
+
+        self.config_watcher = ConfigWatcher(self, shared=config_shared, app_version=APP_VERSION)
+        self.config_watcher.start()
     
     def _adjust_window_size(self):
         """창 크기 조정 (UI 로드 완료 후)"""

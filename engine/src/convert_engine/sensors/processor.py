@@ -134,6 +134,84 @@ WM_GA_MEAN_REVERT = 0.035
 WM_TICK = 0.0001
 
 
+def _wm_leg_len(rng, phase: int) -> int:
+    u = float(rng.random())
+    if phase > 0:
+        if u < 0.45:
+            return int(rng.integers(8, 29))
+        if u < 0.80:
+            return int(rng.integers(25, 71))
+        return int(rng.integers(60, 141))
+    if phase == 0:
+        return int(rng.integers(8, 41))
+    if u < 0.30:
+        return int(rng.integers(12, 41))
+    if u < 0.70:
+        return int(rng.integers(40, 131))
+    return int(rng.integers(120, 261))
+
+
+def _wm_roll_leg(rng, level: float, anchor: float, tick: float, phase: int):
+    if tick <= 0:
+        tick = WM_TICK
+    delta_ticks = (level - anchor) / tick
+    pull_up = min(0.85, max(0.0, (-delta_ticks - 80) / 320.0)) if delta_ticks < 0 else 0.0
+    pull_down = min(0.90, max(0.0, (delta_ticks - 30) / 160.0)) if delta_ticks > 0 else 0.0
+    pause_p = 0.18 * (1.0 - max(pull_up, pull_down))
+    if rng.random() < pause_p:
+        return 0, _wm_leg_len(rng, 0)
+    if phase < 0 and pull_up < 0.45 and rng.random() < 0.28:
+        return -1, _wm_leg_len(rng, -1)
+    if phase > 0 and pull_down < 0.45 and rng.random() < 0.22:
+        return 1, _wm_leg_len(rng, 1)
+    up_p = min(0.80, max(0.08, 0.34 + pull_up * 0.50 - pull_down))
+    if rng.random() < up_p:
+        return 1, _wm_leg_len(rng, 1)
+    return -1, _wm_leg_len(rng, -1)
+
+
+def _wm_step_level(rng, level: float, phase: int, left: int, anchor: float, tick: float):
+    if tick <= 0:
+        tick = WM_TICK
+    if left <= 0:
+        phase, left = _wm_roll_leg(rng, level, anchor, tick, phase)
+    left -= 1
+    delta_ticks = (level - anchor) / tick
+    if delta_ticks < 0:
+        nudge_up = min(0.22, (-delta_ticks) / 900.0)
+    elif delta_ticks > 0:
+        nudge_up = -min(0.28, delta_ticks / 280.0)
+    else:
+        nudge_up = 0.0
+    if phase == 0:
+        hold_p = 0.62
+        down_p = 0.55 - nudge_up
+    elif phase < 0:
+        hold_p = 0.40
+        down_p = 0.62 - nudge_up
+    else:
+        hold_p = 0.40
+        down_p = 0.42 - nudge_up
+    down_p = min(0.85, max(0.15, down_p))
+    if rng.random() < hold_p:
+        step_n = 0
+    else:
+        u = float(rng.random())
+        if u < 0.58:
+            mag = 1
+        elif u < 0.82:
+            mag = 2
+        elif u < 0.93:
+            mag = 3
+        elif u < 0.98:
+            mag = 4
+        else:
+            mag = int(rng.integers(5, 8))
+        sign = -1 if rng.random() < down_p else 1
+        step_n = sign * mag
+    return level + step_n * tick, phase, left
+
+
 def _fm_increment_between_rows(prev_ts, curr_ts, step_per_hour: float) -> float:
     """
     FM 한 구간(prev→curr) 증가량. generate_FM 루프와 동일 규칙(결정론적):
@@ -745,8 +823,8 @@ class SensorProcessor:
 
         0.0001 칸으로 걷는다. 같은 값이 이어지는 경우가 많고,
         움직일 때는 한 칸에서 몇 칸이다.
-        구간은 내려가는 쪽이 길고 기본이지만, 한동안 서서히 올랐다가 다시 내려간다.
-        시작값보다 아래로 0.02, 위로 0.008을 넘기면 방향을 되돌린다.
+        기본은 내려간다. 내려갔다 올라오고 또 내려가며, 구간 길이는 일정하지 않다.
+        시작값에서 멀어지면 돌아오는 확률만 커지고, 정해진 선에서 방향을 꺾지 않는다.
 
         base = 시작 수위(carry가 있으면 그다음 값부터 이어감).
         scale = 칸 배율. 비우거나 1이면 0.0001, 2이면 0.0002.
@@ -780,50 +858,13 @@ class SensorProcessor:
                 mult = 1.0
         tick = WM_TICK * mult
         anchor = base_val if base_val != 0.0 else start
-        low = anchor - 0.02 * mult
-        high = anchor + 0.008 * mult
 
         out = np.empty(n, dtype=float)
         level = start
         out[0] = level
-        phase = -1
-        left = int(rng.integers(40, 130))
+        phase, left = -1, _wm_leg_len(rng, -1)
         for i in range(1, n):
-            if level < low:
-                phase = 1
-                left = int(rng.integers(20, 70))
-            elif level > high:
-                phase = -1
-                left = int(rng.integers(40, 120))
-            elif left <= 0:
-                if phase < 0 and rng.random() < 0.7:
-                    phase = 1
-                    left = int(rng.integers(18, 75))
-                else:
-                    phase = -1
-                    left = int(rng.integers(40, 140))
-            left -= 1
-
-            if rng.random() < 0.36:
-                step_n = 0
-            else:
-                u = rng.random()
-                if u < 0.58:
-                    mag = 1
-                elif u < 0.82:
-                    mag = 2
-                elif u < 0.93:
-                    mag = 3
-                elif u < 0.98:
-                    mag = 4
-                else:
-                    mag = int(rng.integers(5, 8))
-                if phase < 0:
-                    sign = -1 if rng.random() < 0.74 else 1
-                else:
-                    sign = 1 if rng.random() < 0.66 else -1
-                step_n = sign * mag
-            level = level + step_n * tick
+            level, phase, left = _wm_step_level(rng, level, phase, left, anchor, tick)
             out[i] = level
 
         return pd.Series(out, index=df.index, dtype=float)
