@@ -1151,6 +1151,7 @@ class ChannelSettingsUI:
                     ("EL",        "경사/변위 아날로그 센서용 OFFSET 동일 동작\n원본 + base"),
                     ("SET",       "base 기준으로 변위를 scale 배율 보정\n결과 = base + (원본 - base) × scale"),
                     ("ANSAN_WM",  "지하수위계 전용\n결과 = (원본 × 4) − base + offset\nbase = 파이프 전체 길이(양수), scale = 보정값(선택)"),
+                    ("WM_5V",     "수위계 0~5V → 0~25m, 결과는 mm\n결과 = 원본(V) × 5000\n0V → 0mm, 1V → 5000mm, 5V → 25000mm\nbase/scale 없음. 설치 보정은 변환후+"),
                     ("COPY",      "다른 컬럼 복사\nbase = 복사할 열 번호 (0부터 시작)\n예) base=3 → D열 값 그대로 복사"),
                     ("VIBROMETER","진동계 전용. scale 1~9 로 X/Y/Z 최대·최소·평균 중 하나 선택\n  1=X최대, 2=X최소, 3=X평균\n  4=Y최대, 5=Y최소, 6=Y평균\n  7=Z최대, 8=Z최소, 9=Z평균"),
                     ("SM_TAEAM",  "TAEAM 진동계: 원본 그대로, base(리미트) 이상만 (base-5)~base 사이 랜덤으로 낮춤. 비어 두면 75(70~75)"),

@@ -11,6 +11,7 @@ SensorProcessor (Convert Pro 3) - Column-based Engine
   EL_LOW      원본 + base (저노이즈)    ← 가라 노이즈 포함
   SET         base + (원본-base) × scale
   ANSAN_WM    (원본×4) - base + offset
+  WM_5V       수위계 0~5V → 0~25m, 출력 mm (원값 V × 5000)
   ANSAN_WM_GA 전값+하드코딩 랜덤증분+평균회귀(시작값 주변 밴드, JSON 불필요)
   WM          수위 가라. 0.0001 칸, 기본은 내려가지만 한동안 올랐다 다시 내려감
   COPY        다른 컬럼 복사
@@ -75,6 +76,7 @@ MODE_META = {
     "EL":         {"use_base": True,  "use_scale": False, "ref": True,  "desc": "경사/변위 아날로그 센서 (원값 + base)"},
     "SET":        {"use_base": True,  "use_scale": True,  "ref": True,  "desc": "base 기준 변위를 scale 배율로 보정"},
     "ANSAN_WM":   {"use_base": True,  "use_scale": True,  "ref": True,  "desc": "지하수위계: (원값×4) - 파이프길이 + 보정"},
+    "WM_5V":      {"use_base": False, "use_scale": False, "ref": True,  "desc": "수위계: 0~5V → 0~25m, 출력 mm (원값 V × 5000)"},
     "ANSAN_WM_GA":{"use_base": True,  "use_scale": True,  "ref": False, "desc": "안산 WM 가라: 전값+랜덤+밴드(코드 고정, scale만 선택)"},
     "WM":         {"use_base": True,  "use_scale": True,  "ref": False, "desc": "수위 가라: 0.0001 칸. 기본은 내려가지만 서서히 올랐다 다시 내려감. scale 비우면 1칸, 숫자면 그 배"},
     "COPY":       {"use_base": True,  "use_scale": False, "ref": True,  "desc": "다른 컬럼 복사 (base=참조 열 인덱스)"},
@@ -829,6 +831,12 @@ class SensorProcessor:
         # GL = (V * 4) - 파이프길이 + offset
         values = (x * 4.0) - base_s + offset_val
         return pd.to_numeric(values, errors="coerce")
+
+    def generate_WM_5V(self, df: pd.DataFrame, cfg: dict) -> pd.Series:
+        """수위계: 0~5V = 0~25m. 출력은 mm. 1V = 5000mm."""
+        col_idx = cfg["col_idx"]
+        x = pd.to_numeric(df.iloc[:, col_idx], errors="coerce")
+        return x * 5000.0
 
     def generate_ANSAN_WM_GA(self, df: pd.DataFrame, cfg: dict) -> pd.Series:
         """
